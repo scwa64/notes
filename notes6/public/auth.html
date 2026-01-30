@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>笔记本 - 登录/注册</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <div class="auth-box">
+            <h1 id="formTitle">登录</h1>
+            <form id="authForm">
+                <div class="form-group">
+                    <label for="username">用户名</label>
+                    <input type="text" id="username" name="username" required>
+                </div>
+                <div class="form-group">
+                    <label for="password">密码</label>
+                    <input type="password" id="password" name="password" required>
+                </div>
+                <button type="submit" id="submitBtn">登录</button>
+            </form>
+            <p class="toggle-form">
+                <span id="toggleText">还没有账号？</span>
+                <a href="#" id="toggleLink">注册</a>
+            </p>
+            <p id="message" class="message"></p>
+        </div>
+    </div>
+
+    <script>
+        let isLogin = true;
+        const formTitle = document.getElementById('formTitle');
+        const authForm = document.getElementById('authForm');
+        const submitBtn = document.getElementById('submitBtn');
+        const toggleText = document.getElementById('toggleText');
+        const toggleLink = document.getElementById('toggleLink');
+        const message = document.getElementById('message');
+
+        toggleLink.addEventListener('click', (e) => {
+            e.preventDefault();
+            isLogin = !isLogin;
+            updateForm();
+        });
+
+        function updateForm() {
+            if (isLogin) {
+                formTitle.textContent = '登录';
+                submitBtn.textContent = '登录';
+                toggleText.textContent = '还没有账号？';
+                toggleLink.textContent = '注册';
+            } else {
+                formTitle.textContent = '注册';
+                submitBtn.textContent = '注册';
+                toggleText.textContent = '已有账号？';
+                toggleLink.textContent = '登录';
+            }
+            message.textContent = '';
+        }
+
+        authForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+
+            const endpoint = isLogin ? '/api/auth/login' : '/api/auth/register';
+
+            try {
+                const response = await fetch(endpoint, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ username, password })
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    localStorage.setItem('token', data.token);
+                    localStorage.setItem('userId', data.userId);
+                    localStorage.setItem('username', username);
+                    message.textContent = isLogin ? '登录成功！正在跳转...' : '注册成功！正在跳转...';
+                    message.className = 'message success';
+                    setTimeout(() => {
+                        window.location.href = '/index.html';
+                    }, 1000);
+                } else {
+                    message.textContent = data.error || '操作失败';
+                    message.className = 'message error';
+                }
+            } catch (error) {
+                message.textContent = '网络错误，请重试';
+                message.className = 'message error';
+            }
+        });
+    </script>
+</body>
+</html>

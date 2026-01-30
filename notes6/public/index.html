@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>我的笔记本</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="app-container">
+        <header>
+            <h1>我的笔记本</h1>
+            <div class="user-info">
+                <span id="username"></span>
+                <button id="logoutBtn">退出登录</button>
+            </div>
+        </header>
+
+        <div class="main-content">
+            <aside class="notes-list">
+                <button id="newNoteBtn" class="btn-primary">新建笔记</button>
+                <div id="notesList"></div>
+            </aside>
+
+            <main class="note-editor">
+                <div id="editorPlaceholder" class="placeholder">
+                    <p>选择一个笔记或创建新笔记</p>
+                </div>
+                <div id="editor" class="hidden">
+                    <input type="text" id="noteTitle" placeholder="笔记标题" class="note-title">
+                    <textarea id="noteContent" placeholder="在这里输入笔记内容..." class="note-content"></textarea>
+                    <div class="editor-actions">
+                        <button id="saveBtn" class="btn-primary">保存</button>
+                        <button id="deleteBtn" class="btn-danger">删除</button>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <script>
+        const token = localStorage.getItem('token');
+        const username = localStorage.getItem('username');
+        let currentNoteId = null;
+
+        if (!token) {
+            window.location.href = '/auth.html';
+        }
+
+        document.getElementById('username').textContent = username;
+
+        const notesList = document.getElementById('notesList');
+        const editor = document.getElementById('editor');
+        const editorPlaceholder = document.getElementById('editorPlaceholder');
+        const noteTitle = document.getElementById('noteTitle');
+        const noteContent = document.getElementById('noteContent');
+
+        async function loadNotes() {
+            try {
+                const response = await fetch('/api/notes', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+
+                if (response.ok) {
+                    const notes = await response.json();
+                    renderNotesList(notes);
+                } else {
+                    console.error('Failed to load notes');
+                }
+            } catch (error) {
+                console.error('Error loading notes:', error);
+            }
+        }
+
+        function renderNotesList(notes) {
+            notesList.innerHTML = '';
+            notes.forEach(note => {
+                const noteItem = document.createElement('div');
+                noteItem.className = 'note-item';
+                noteItem.dataset.id = note.id;
+                noteItem.innerHTML = `
+                    <h3>${escapeHtml(note.title)}</h3>
+                    <p class="note-preview">${escapeHtml(note.content.substring(0, 50))}${note.content.length > 50 ? '...' : ''}</p>
+                    <small>${formatDate(note.updated_at)}</small>
+                `;
+                noteItem.addEventListener('click', () => loadNote(note.id));
+                notesList.appendChild(noteItem);
+            });
+        }
+
+        async function loadNote(noteId) {
+            try {
+                const response = await fetch(`/api/notes/${noteId}`, {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+
+                if (response.ok) {
+                    const note = await response.json();
+                    currentNoteId = note.id;
+                    noteTitle.value = note.title;
+                    noteContent.value = note.content;
+                    editor.classList.remove('hidden');
+                    editorPlaceholder.classList.add('hidden');
+
+                    document.querySelectorAll('.note-item').forEach(item => {
+                        item.classList.remove('active');
+                    });
+                    document.querySelector(`.note-item[data-id="${noteId}"]`).classList.add('active');
+                }
+            } catch (error) {
+                console.error('Error loading note:', error);
+            }
+        }
+
+        async function saveNote() {
+            const title = noteTitle.value.trim();
+            const content = noteContent.value.trim();
+
+            if (!title) {
+                alert('请输入笔记标题');
+                return;
+            }
+
+            try {
+                const url = currentNoteId ? `/api/notes/${currentNoteId}` : '/api/notes';
+                const method = currentNoteId ? 'PUT' : 'POST';
+
+                const response = await fetch(url, {
+                    method: method,
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: JSON.stringify({ title, content })
+                });
+
+                if (response.ok) {
+                    const note = await response.json();
+                    currentNoteId = note.id;
+                    loadNotes();
+                    alert('笔记保存成功');
+                } else {
+                    alert('保存失败');
+                }
+            } catch (error) {
+                console.error('Error saving note:', error);
+                alert('保存失败');
+            }
+        }
+
+        async function deleteNote() {
+            if (!currentNoteId) return;
+
+            if (!confirm('确定要删除这条笔记吗？')) return;
+
+            try {
+                const response = await fetch(`/api/notes/${currentNoteId}`, {
+                    method: 'DELETE',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+
+                if (response.ok) {
+                    currentNoteId = null;
+                    noteTitle.value = '';
+                    noteContent.value = '';
+                    editor.classList.add('hidden');
+                    editorPlaceholder.classList.remove('hidden');
+                    loadNotes();
+                    alert('笔记删除成功');
+                } else {
+                    alert('删除失败');
+                }
+            } catch (error) {
+                console.error('Error deleting note:', error);
+                alert('删除失败');
+            }
+        }
+
+        function createNewNote() {
+            currentNoteId = null;
+            noteTitle.value = '';
+            noteContent.value = '';
+            editor.classList.remove('hidden');
+            editorPlaceholder.classList.add('hidden');
+            noteTitle.focus();
+
+            document.querySelectorAll('.note-item').forEach(item => {
+                item.classList.remove('active');
+            });
+        }
+
+        function logout() {
+            localStorage.removeItem('token');
+            localStorage.removeItem('userId');
+            localStorage.removeItem('username');
+            window.location.href = '/auth.html';
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function formatDate(dateString) {
+            const date = new Date(dateString);
+            return date.toLocaleString('zh-CN');
+        }
+
+        document.getElementById('newNoteBtn').addEventListener('click', createNewNote);
+        document.getElementById('saveBtn').addEventListener('click', saveNote);
+        document.getElementById('deleteBtn').addEventListener('click', deleteNote);
+        document.getElementById('logoutBtn').addEventListener('click', logout);
+
+        loadNotes();
+    </script>
+</body>
+</html>
